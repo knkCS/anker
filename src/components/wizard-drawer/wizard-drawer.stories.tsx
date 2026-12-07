@@ -7,7 +7,7 @@ import { InputField } from "../../forms/input-field";
 import { Stack } from "../../primitives/layout";
 import { Text } from "../../primitives/typography";
 import { DescriptionList } from "../description-list";
-import { useWizardDrawer, WizardDrawer } from "./wizard-drawer";
+import { useWizardDrawer, WizardDrawer } from ".";
 
 const meta = {
 	title: "Components/WizardDrawer",
