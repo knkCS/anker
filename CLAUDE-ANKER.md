@@ -452,6 +452,46 @@ Full slot/prop tables: `docs/react-table-reference.md`. Mapping guide for common
 
 ---
 
+## WizardDrawer
+
+A multi-step flow in a drawer is `WizardDrawer` (`@knkcs/anker/components`):
+`DrawerRoot` with a `Stepper` of the steps in its header. Never hand-build
+step navigation in a `DrawerRoot` or a `Modal`.
+
+```tsx
+<WizardDrawer
+  open={open}
+  onClose={() => setOpen(false)}
+  title="Start Import"
+  steps={[
+    { id: "file", title: "Source File", canProceed: uploaded, content: <FileStep /> },
+    { id: "profile", title: "Import Profile", canProceed: !!profileId, content: <ProfileStep /> },
+    { id: "review", title: "Review", content: <ReviewStep /> },
+  ]}
+  lastStepActions={<><Button variant="outline" onClick={dryRun}>Dry Run</Button><Button onClick={start}>Start Import</Button></>}
+/>
+```
+
+- **Footer:** Cancel; Back (hidden on the first step); Next, disabled while
+  the step's `canProceed` is `false`. On the last step `lastStepActions`
+  take Next's place — they do the work and close the wizard (`open={false}`).
+- **Going back:** a step's content calls `useWizardDrawer().goTo(id)` (or an
+  index) — a review step's "Change" links. It only goes back: forward is
+  Next's, which asks `canProceed`. `step` + `onStepChange` make the step
+  controlled (reset it yourself on opening); uncontrolled it starts on
+  `defaultStep` at every opening.
+- **Discarding asks first:** Cancel, the close button, Escape and the
+  backdrop confirm through `useConfirmModal` once there is input, so render
+  it inside a `ConfirmModalProvider` (`@knkcs/anker/feedback`). Input is a
+  change event from a field in the body or a move past the first step;
+  `dirty` adds input the wizard cannot see (a drop zone keeping files in
+  state). `discardConfirm` overrides the confirmation's wording.
+- Steps mount when first reached and stay mounted, so typed values survive
+  Back. Keep the wizard mounted and drive it with `open`, as in the Modal
+  mount pattern above.
+
+---
+
 ## Chat message primitives
 
 `MessageGroup` + `MessageBubble` (`@knkcs/anker/components`) render chat

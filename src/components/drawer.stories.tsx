@@ -55,3 +55,27 @@ const WithFooterTextDemo = () => {
 export const WithFooterText: Story = {
 	render: () => <WithFooterTextDemo />,
 };
+
+const WithHeaderDemo = () => {
+	const [open, setOpen] = useState(false);
+	return (
+		<>
+			<Button onClick={() => setOpen(true)}>Open Drawer</Button>
+			<DrawerRoot
+				open={open}
+				onClose={() => setOpen(false)}
+				title="Edit Item"
+				// Stacked under the title, full width; the title alone stays the
+				// dialog's accessible name. WizardDrawer puts its Stepper here.
+				header={<Text color="muted">Draft — not yet released</Text>}
+				onSave={() => setOpen(false)}
+			>
+				<Text>Form content goes here.</Text>
+			</DrawerRoot>
+		</>
+	);
+};
+
+export const WithHeader: Story = {
+	render: () => <WithHeaderDemo />,
+};
