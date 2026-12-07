@@ -87,5 +87,12 @@ export { SelectField, type SelectFieldProps } from "./select-field";
 export { SwitchField, type SwitchFieldProps } from "./switch-field";
 // TextareaField
 export { TextareaField, type TextareaFieldProps } from "./textarea-field";
+// TreeSelectField
+export {
+	TreeSelectField,
+	type TreeSelectFieldLabels,
+	type TreeSelectFieldProps,
+	type TreeSelectNode,
+} from "./tree-select-field";
 // useFieldDirty
 export { type UseFieldDirtyOptions, useFieldDirty } from "./use-field-dirty";
