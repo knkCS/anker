@@ -2,6 +2,20 @@
 
 All notable changes to `@knkcs/anker` are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 5.21.0 — 2026-12-07
+
+### Added
+
+- **`WizardDrawer`** (`@knkcs/anker/components`, #373): a multi-step wizard in
+  a Drawer, its header a Stepper of the given steps. The footer offers Cancel,
+  Back and Next (disabled while a step cannot proceed), the developer's own
+  actions on the last step, a way back to an earlier step, and a confirmation
+  before closing with input.
+- **`TreeSelectField`** (`@knkcs/anker/forms`, #374): a React Hook Form field
+  that picks a value from a searchable tree in a popover, shows the
+  developer's readable label for it, optionally accepts free text with a
+  switch to edit the raw value, and works by keyboard alone.
+
 ## 5.20.0 — 2026-11-26
 
 ### Changed
