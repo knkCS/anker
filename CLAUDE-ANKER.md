@@ -379,6 +379,23 @@ Full slot/prop tables: `docs/react-table-reference.md`. Mapping guide for common
 - **An icon in a form is `IconPickerField`**, never a text input asking for
   "a Lucide icon name". The form value is the lucide name string
   (`"file-text"`), `null` when cleared — see **IconPicker**.
+- **A choice from a tree in a form is `TreeSelectField`** (`@knkcs/anker/forms`),
+  never a hand-built popover around a `TreeView`. Pass `nodes`
+  (`TreeSelectNode`s: `id` unique across the tree, `label`, `children`,
+  optional `disabled` and `data`). The trigger opens the tree in a popover,
+  searchable by label (a search opens the branches leading to the matches),
+  with branches that expand and collapse; a click or Enter on a node chooses
+  it, branches included unless `isSelectable(node, ancestors)` says no.
+  **The form value is the string `getValue(node, ancestors)` derives** (the
+  node's `id` by default), `null` when empty; the trigger shows
+  `formatValue(value)`, else the chosen node's label, else the raw value. The
+  field is generic: a path language (XPath, JSON pointer) is the consumer's,
+  built in `getValue` / `formatValue`. `allowFreeText` adds a switch at the
+  field (its text is `labels.raw`, e.g. "XPath") that shows and edits the raw
+  value in a text input; a value nothing can label opens there.
+  `renderNodeDetail` adds badges or hints after a node's label. Keyboard: Enter
+  opens with the search focused, Down moves into the tree, arrows walk and
+  open branches, Enter chooses, Escape closes. Strings are `labels`.
 - `FormField`/`ControlledFormField` render §10 label markers: `required`
   shows `*` (suppress with `showRequiredIndicator={false}`);
   `optionalText` renders a muted marker after non-required labels.
