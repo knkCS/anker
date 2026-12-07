@@ -264,6 +264,10 @@ describe("TreeSelectField", () => {
 		);
 		await user.click(screen.getByRole("button", { name: "Clear" }));
 		expect(form.getValues("selector")).toBeNull();
+		expect(form.getFieldState("selector").isTouched).toBe(true);
+		// The clear button leaves with the value; focus stays on the field.
+		// (Dirty now, so the label carries the dirty dot's name too.)
+		expect(screen.getByRole("button", { name: /^Selector/ })).toHaveFocus();
 	});
 
 	it("offers no free text unless the developer allows it", () => {
@@ -341,6 +345,13 @@ describe("TreeSelectField", () => {
 		await waitFor(() =>
 			expect(document.activeElement?.closest("[role=treeitem]")).toBe(article),
 		);
+		// Up from the first node goes back to the search box, and Down returns.
+		await user.keyboard("{ArrowUp}");
+		expect(search).toHaveFocus();
+		await user.keyboard("{ArrowDown}");
+		await waitFor(() =>
+			expect(document.activeElement?.closest("[role=treeitem]")).toBe(article),
+		);
 		// Right opens a branch, Down walks into it, Enter chooses.
 		await user.keyboard("{ArrowRight}");
 		expect(article).toHaveAttribute("aria-expanded", "true");
@@ -357,6 +368,7 @@ describe("TreeSelectField", () => {
 		await waitFor(() =>
 			expect(screen.queryByRole("tree")).not.toBeInTheDocument(),
 		);
+		await waitFor(() => expect(trigger).toHaveFocus());
 		expect(form.getValues("selector")).toBe("article/para");
 	});
 

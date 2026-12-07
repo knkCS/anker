@@ -288,6 +288,7 @@ function TreeSelectControl<D>({
 	const valueId = useId();
 	const searchId = `${valueId}-search`;
 	const triggerRef = useRef<HTMLButtonElement>(null);
+	const contentRef = useRef<HTMLDivElement>(null);
 	const [open, setOpen] = useState(false);
 
 	// Every node with its ancestors and its value, once per tree.
@@ -314,7 +315,7 @@ function TreeSelectControl<D>({
 		value == null ? null : (formatValue?.(value) ?? chosen?.node.label ?? null);
 	// A value nothing can label is shown raw: in the text input when free
 	// text is allowed, otherwise as the trigger's text.
-	const [raw, setRaw] = useState(
+	const [isRawMode, setRawMode] = useState(
 		() => allowFreeText && Boolean(value) && readable == null,
 	);
 	const display = value ? (readable ?? value) : null;
@@ -324,11 +325,8 @@ function TreeSelectControl<D>({
 	const describedByAll =
 		[valueId, describedBy].filter(Boolean).join(" ") || undefined;
 
-	const pick = (entry: IndexedNode<D>) => {
-		const picked = getValue
-			? getValue(entry.node, entry.ancestors)
-			: entry.node.id;
-		onChange(picked);
+	const pick = (entry: IndexedNode<D> & { value: string }) => {
+		onChange(entry.value);
 		// A close driven by `open` never reaches onOpenChange, so the blur
 		// that marks a form field touched is reported here.
 		setOpen(false);
@@ -339,21 +337,21 @@ function TreeSelectControl<D>({
 	const rawSwitch = allowFreeText ? (
 		<Switch
 			size="sm"
-			checked={raw}
+			checked={isRawMode}
 			disabled={disabled}
 			invalid={false}
 			// Its own ids: inside the field's Field.Root the switch would
 			// otherwise take the field's control id and label, and the field's
 			// label would name the switch instead of the value.
 			ids={{ hiddenInput: `${valueId}-raw`, label: `${valueId}-raw-label` }}
-			onCheckedChange={(details) => setRaw(details.checked)}
+			onCheckedChange={(details) => setRawMode(details.checked)}
 			flexShrink={0}
 		>
 			{labels.raw}
 		</Switch>
 	) : null;
 
-	if (raw) {
+	if (isRawMode) {
 		return (
 			<HStack gap={3} width="full">
 				<TextInput
@@ -383,7 +381,19 @@ function TreeSelectControl<D>({
 					onOpenChange={(details) => {
 						if (details.open && locked) return;
 						setOpen(details.open);
-						if (!details.open) onBlur();
+						if (details.open) return;
+						onBlur();
+						// The panel unmounts on close, and the focus inside it would
+						// fall to the page: Escape must leave the keyboard on the
+						// trigger. A click elsewhere keeps the focus it moved.
+						const active = document.activeElement;
+						if (
+							!active ||
+							active === document.body ||
+							contentRef.current?.contains(active)
+						) {
+							triggerRef.current?.focus();
+						}
 					}}
 					positioning={{ placement: "bottom-start", sameWidth: true }}
 					initialFocusEl={() => document.getElementById(searchId)}
@@ -421,7 +431,7 @@ function TreeSelectControl<D>({
 							<ChevronDown size={16} aria-hidden="true" />
 						</Button>
 					</PopoverTrigger>
-					<PopoverContent minWidth="xs" maxWidth="md">
+					<PopoverContent ref={contentRef} minWidth="xs" maxWidth="md">
 						<PopoverBody padding={2}>
 							<TreeSelectPanel<D>
 								nodes={nodes}
@@ -441,7 +451,13 @@ function TreeSelectControl<D>({
 						aria-label={labels.clear}
 						variant="ghost"
 						size="sm"
-						onClick={() => onChange(null)}
+						onClick={() => {
+							onChange(null);
+							onBlur();
+							// The button leaves with the value; keep the keyboard on the
+							// field rather than dropping it to the page.
+							triggerRef.current?.focus();
+						}}
 					>
 						<X size={16} aria-hidden="true" />
 					</IconButton>
@@ -455,13 +471,13 @@ function TreeSelectControl<D>({
 
 interface TreeSelectPanelProps<D> {
 	nodes: TreeSelectNode<D>[];
-	index: Map<string, IndexedNode<D>>;
+	index: Map<string, IndexedNode<D> & { value: string }>;
 	chosenId?: string;
 	searchId: string;
 	isSelectable?: TreeSelectFieldProps<FieldValues, D>["isSelectable"];
 	renderNodeDetail?: TreeSelectFieldProps<FieldValues, D>["renderNodeDetail"];
 	labels: TreeSelectFieldLabels;
-	onPick: (entry: IndexedNode<D>) => void;
+	onPick: (entry: IndexedNode<D> & { value: string }) => void;
 }
 
 function TreeSelectPanel<D>({
@@ -507,6 +523,17 @@ function TreeSelectPanel<D>({
 	// handler: Ark selects but reports nothing when the node is already the
 	// selected one, so re-choosing the current value would do nothing.
 	const onNodeKeyDown = (event: React.KeyboardEvent, id: string) => {
+		// Up from the first node hands the keyboard back to the search box.
+		if (event.key === "ArrowUp") {
+			const first = treeRef.current?.querySelector(
+				"[data-part=item], [data-part=branch-control]",
+			);
+			if (first && first === event.currentTarget) {
+				event.preventDefault();
+				document.getElementById(searchId)?.focus();
+			}
+			return;
+		}
 		if (event.key !== "Enter" && event.key !== " ") return;
 		if (choose(id)) event.preventDefault();
 	};
