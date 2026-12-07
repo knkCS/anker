@@ -297,3 +297,10 @@ export { VirtualizedMessageList } from "./virtualized-message-list";
 // Widget
 export type { WidgetProps } from "./widget";
 export { Widget } from "./widget";
+// WizardDrawer
+export type {
+	WizardDrawerContextValue,
+	WizardDrawerProps,
+	WizardDrawerStep,
+} from "./wizard-drawer";
+export { useWizardDrawer, WizardDrawer } from "./wizard-drawer";

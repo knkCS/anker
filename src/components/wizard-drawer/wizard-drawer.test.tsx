@@ -1,0 +1,246 @@
+import { ChakraProvider } from "@chakra-ui/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode, useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { ConfirmModalProvider } from "../../feedback";
+import system from "../../theme";
+import { useWizardDrawer, WizardDrawer, type WizardDrawerStep } from ".";
+
+/**
+ * The wizard as a consumer sees it: a drawer whose header shows a Stepper of
+ * the steps, a footer of Cancel / Back / Next (or the developer's own actions
+ * on the last step), and a confirmation before input is thrown away.
+ *
+ * Chakra's Drawer runs on zag, which moves its state machine on microtasks,
+ * so the drawer's content is awaited with `findBy*`, not read synchronously.
+ */
+
+function ChangeLink({ to, label }: { to: number; label: string }) {
+	const { goTo } = useWizardDrawer();
+	return (
+		<button type="button" onClick={() => goTo(to)}>
+			{label}
+		</button>
+	);
+}
+
+interface HarnessProps {
+	canProceedFirst?: boolean;
+	dirty?: boolean;
+	onClose?: () => void;
+	onStepChange?: (index: number) => void;
+}
+
+function Harness({
+	canProceedFirst = true,
+	dirty,
+	onClose = () => {},
+	onStepChange,
+}: HarnessProps) {
+	const [open, setOpen] = useState(true);
+	const steps: WizardDrawerStep[] = [
+		{
+			id: "file",
+			title: "Source File",
+			canProceed: canProceedFirst,
+			content: (
+				<label>
+					File name
+					<input />
+				</label>
+			),
+		},
+		{ id: "profile", title: "Import Profile", content: <p>Pick a profile</p> },
+		{
+			id: "review",
+			title: "Review",
+			content: <ChangeLink to={0} label="Change file" />,
+		},
+	];
+	return (
+		<WizardDrawer
+			open={open}
+			onClose={() => {
+				onClose();
+				setOpen(false);
+			}}
+			title="Start Import"
+			steps={steps}
+			dirty={dirty}
+			onStepChange={onStepChange}
+			lastStepActions={
+				<>
+					<button type="button">Dry Run</button>
+					<button type="button">Start Import</button>
+				</>
+			}
+		/>
+	);
+}
+
+function renderWizard(props: HarnessProps = {}) {
+	// StrictMode outermost: it does not survive inside ChakraProvider (CLAUDE.md).
+	return render(
+		<StrictMode>
+			<ChakraProvider value={system}>
+				<ConfirmModalProvider>
+					<Harness {...props} />
+				</ConfirmModalProvider>
+			</ChakraProvider>
+		</StrictMode>,
+	);
+}
+
+async function drawer() {
+	return screen.findByRole("dialog", { name: "Start Import" });
+}
+
+describe("WizardDrawer", () => {
+	it("shows a drawer whose header holds a Stepper of the steps", async () => {
+		renderWizard();
+		const dialog = await drawer();
+		const header = within(dialog).getByTestId("wizard-drawer-stepper");
+		expect(within(header).getByText("Source File")).toBeInTheDocument();
+		expect(within(header).getByText("Import Profile")).toBeInTheDocument();
+		expect(within(header).getByText("Review")).toBeInTheDocument();
+		expect(
+			within(header).getByText("Source File").closest("[aria-current]"),
+		).toHaveAttribute("aria-current", "step");
+		expect(within(dialog).getByLabelText("File name")).toBeVisible();
+	});
+
+	it("offers Cancel and Next but no Back on the first step", async () => {
+		renderWizard();
+		const dialog = await drawer();
+		expect(
+			within(dialog).getByRole("button", { name: "Cancel" }),
+		).toBeInTheDocument();
+		expect(within(dialog).getByRole("button", { name: "Next" })).toBeEnabled();
+		expect(within(dialog).queryByRole("button", { name: "Back" })).toBeNull();
+	});
+
+	it("disables Next while the current step cannot proceed", async () => {
+		renderWizard({ canProceedFirst: false });
+		const dialog = await drawer();
+		expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
+	});
+
+	it("moves forward with Next and back with Back", async () => {
+		const user = userEvent.setup();
+		const onStepChange = vi.fn();
+		renderWizard({ onStepChange });
+		const dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		expect(within(dialog).getByText("Pick a profile")).toBeVisible();
+		expect(within(dialog).queryByLabelText("File name")).not.toBeVisible();
+		expect(onStepChange).toHaveBeenLastCalledWith(1);
+		await user.click(within(dialog).getByRole("button", { name: "Back" }));
+		expect(within(dialog).getByLabelText("File name")).toBeVisible();
+		expect(onStepChange).toHaveBeenLastCalledWith(0);
+	});
+
+	it("keeps what was typed on a step when the person comes back to it", async () => {
+		const user = userEvent.setup();
+		renderWizard({ dirty: false });
+		const dialog = await drawer();
+		await user.type(within(dialog).getByLabelText("File name"), "laws.xml");
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(within(dialog).getByRole("button", { name: "Back" }));
+		expect(within(dialog).getByLabelText("File name")).toHaveValue("laws.xml");
+	});
+
+	it("shows the developer's actions instead of Next on the last step", async () => {
+		const user = userEvent.setup();
+		renderWizard();
+		const dialog = await drawer();
+		expect(
+			within(dialog).queryByRole("button", { name: "Dry Run" }),
+		).toBeNull();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		expect(within(dialog).queryByRole("button", { name: "Next" })).toBeNull();
+		expect(
+			within(dialog).getByRole("button", { name: "Dry Run" }),
+		).toBeInTheDocument();
+		expect(
+			within(dialog).getByRole("button", { name: "Start Import" }),
+		).toBeInTheDocument();
+		expect(
+			within(dialog).getByRole("button", { name: "Back" }),
+		).toBeInTheDocument();
+	});
+
+	it("lets a step send the wizard back to an earlier step", async () => {
+		const user = userEvent.setup();
+		renderWizard();
+		const dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Change file" }),
+		);
+		expect(within(dialog).getByLabelText("File name")).toBeVisible();
+		expect(within(dialog).queryByRole("button", { name: "Back" })).toBeNull();
+	});
+
+	it("closes without asking when nothing was entered", async () => {
+		const user = userEvent.setup();
+		const onClose = vi.fn();
+		renderWizard({ onClose });
+		const dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(onClose).toHaveBeenCalledTimes(1);
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+	});
+
+	it("asks before discarding input, and keeps the wizard open when the person stays", async () => {
+		const user = userEvent.setup();
+		const onClose = vi.fn();
+		renderWizard({ onClose });
+		const dialog = await drawer();
+		await user.type(within(dialog).getByLabelText("File name"), "x");
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		const confirm = await screen.findByRole("alertdialog");
+		expect(within(confirm).getByText("Discard your input?")).toBeVisible();
+		await user.click(
+			within(confirm).getByRole("button", { name: "Keep editing" }),
+		);
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(onClose).not.toHaveBeenCalled();
+		expect(within(dialog).getByLabelText("File name")).toHaveValue("x");
+	});
+
+	it("closes once the person confirms discarding their input", async () => {
+		const user = userEvent.setup();
+		const onClose = vi.fn();
+		renderWizard({ onClose });
+		const dialog = await drawer();
+		await user.type(within(dialog).getByLabelText("File name"), "x");
+		await user.click(within(dialog).getByRole("button", { name: "Close" }));
+		const confirm = await screen.findByRole("alertdialog");
+		await user.click(within(confirm).getByRole("button", { name: "Discard" }));
+		await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+	});
+
+	it("counts moving past the first step as input", async () => {
+		const user = userEvent.setup();
+		const onClose = vi.fn();
+		renderWizard({ onClose });
+		const dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it("lets the developer decide what counts as input with `dirty`", async () => {
+		const user = userEvent.setup();
+		const onClose = vi.fn();
+		renderWizard({ onClose, dirty: true });
+		const dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+		expect(onClose).not.toHaveBeenCalled();
+	});
+});

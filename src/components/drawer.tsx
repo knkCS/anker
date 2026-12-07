@@ -11,6 +11,11 @@ export interface DrawerProps
 	onClose(): void;
 	/** Header title content. */
 	title: string | React.ReactNode;
+	/**
+	 * Content rendered in the header below the title — `WizardDrawer`'s
+	 * Stepper. Kept out of `title`, which is the dialog's accessible name.
+	 */
+	header?: React.ReactNode;
 	/** Text displayed in the footer area (left side). */
 	footerText?: string | React.ReactNode;
 	/** Drawer body content. */
@@ -32,6 +37,7 @@ export interface DrawerProps
 export const DrawerRoot: React.FC<DrawerProps> = ({
 	children,
 	title,
+	header,
 	footerText,
 	saveLabel = "Save",
 	closeLabel = "Close",
@@ -74,8 +80,13 @@ export const DrawerRoot: React.FC<DrawerProps> = ({
 							bg="bg-surface"
 							borderBottom="1px solid"
 							borderColor="border"
+							// The header lays out in a row; with header content it stacks
+							// it under the title, full width.
+							flexDirection={header ? "column" : undefined}
+							alignItems={header ? "stretch" : undefined}
 						>
 							<Drawer.Title>{title}</Drawer.Title>
+							{header}
 						</Drawer.Header>
 
 						<Drawer.Body>{children}</Drawer.Body>
