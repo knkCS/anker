@@ -1,17 +1,14 @@
 import type React from "react";
-import {
-	createContext,
-	useCallback,
-	useContext,
-	useEffect,
-	useMemo,
-	useState,
-} from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Button } from "../../atoms/button";
-import { useConfirmModal } from "../../feedback";
+import { type ConfirmOptions, useConfirmModal } from "../../feedback";
 import { Box } from "../../primitives/layout";
 import { type DrawerProps, DrawerRoot } from "../drawer";
 import { StepperContainer, StepperStep, StepperSteps } from "../stepper";
+import {
+	WizardDrawerContext,
+	type WizardDrawerContextValue,
+} from "./use-wizard-drawer";
 
 export interface WizardDrawerStep {
 	/** Stable identity of the step (its React key). */
@@ -57,11 +54,10 @@ export interface WizardDrawerProps
 	/** Called with the new index whenever the wizard asks to change step. */
 	onStepChange?(index: number): void;
 	/**
-	 * Whether the person has entered anything a close would throw away. When
-	 * omitted the wizard decides itself: it counts as dirty once a field in its
-	 * body reports a change, or once the person has moved past the first step.
-	 * Pass it when input happens where the wizard cannot see it (a drop zone
-	 * that keeps its files in state, a custom picker).
+	 * Input the wizard cannot see for itself — a drop zone that keeps its
+	 * files in state, a custom picker. The wizard already counts a change
+	 * event from a field in its body and a move past the first step as
+	 * input; `dirty` adds to that, it does not replace it.
 	 */
 	dirty?: boolean;
 	/** @default "Cancel" */
@@ -70,49 +66,13 @@ export interface WizardDrawerProps
 	backLabel?: string;
 	/** @default "Next" */
 	nextLabel?: string;
-	/** Title of the confirmation before discarding input. @default "Discard your input?" */
-	discardTitle?: string;
-	/** @default "Closing the wizard throws away what you have entered." */
-	discardMessage?: React.ReactNode;
-	/** @default "Discard" */
-	discardConfirmLabel?: string;
-	/** @default "Keep editing" */
-	discardCancelLabel?: string;
-}
-
-export interface WizardDrawerContextValue {
-	/** The active step's index. */
-	step: number;
-	/** How many steps the wizard has. */
-	stepCount: number;
-	isFirstStep: boolean;
-	isLastStep: boolean;
 	/**
-	 * Moves to the step at `index` — for a review step's "Change" links,
-	 * which send the person back to an earlier step. Out-of-range indices are
-	 * ignored.
+	 * The confirmation before input is discarded, passed to
+	 * `useConfirmModal`'s `confirm`. Defaults: "Discard your input?",
+	 * "Closing the wizard throws away what you have entered.", "Discard",
+	 * "Keep editing".
 	 */
-	goTo(index: number): void;
-	/** Moves to the next step, as Next does (ignoring `canProceed`). */
-	next(): void;
-	/** Moves to the previous step, as Back does. */
-	back(): void;
-}
-
-const WizardDrawerContext = createContext<WizardDrawerContextValue | null>(
-	null,
-);
-
-/**
- * Reads the wizard a step's content renders in: the active step and
- * `goTo` / `next` / `back`. Throws outside a `WizardDrawer`.
- */
-export function useWizardDrawer(): WizardDrawerContextValue {
-	const context = useContext(WizardDrawerContext);
-	if (!context) {
-		throw new Error("useWizardDrawer must be used within a WizardDrawer");
-	}
-	return context;
+	discardConfirm?: Partial<ConfirmOptions>;
 }
 
 /**
@@ -140,10 +100,7 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 	cancelLabel = "Cancel",
 	backLabel = "Back",
 	nextLabel = "Next",
-	discardTitle = "Discard your input?",
-	discardMessage = "Closing the wizard throws away what you have entered.",
-	discardConfirmLabel = "Discard",
-	discardCancelLabel = "Keep editing",
+	discardConfirm,
 	size = "lg",
 	...rest
 }) => {
@@ -156,73 +113,82 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 	const [reached, setReached] = useState<ReadonlySet<number>>(
 		() => new Set([defaultStep]),
 	);
+	const [wasOpen, setWasOpen] = useState(open);
 
-	const active = controlledStep ?? ownStep;
+	// Each opening is a fresh session. Reset during the render that sees
+	// `open` turn true — an effect would first render, and mount, the step
+	// the last session ended on — and not on exit: zag can skip
+	// `onExitComplete` (CLAUDE-ANKER.md, Modal mount pattern). A controlled
+	// wizard's step is the developer's to reset.
+	let current = ownStep;
+	let seen = reached;
+	if (open !== wasOpen) {
+		setWasOpen(open);
+		if (open) {
+			current = defaultStep;
+			seen = new Set();
+			setOwnStep(current);
+			setSawInput(false);
+		}
+	}
+
+	const active = controlledStep ?? current;
 	const stepCount = steps.length;
 	const isFirstStep = active <= 0;
 	const isLastStep = active >= stepCount - 1;
 
-	if (!reached.has(active)) {
-		setReached(new Set(reached).add(active));
+	if (!seen.has(active)) {
+		seen = new Set(seen).add(active);
+	}
+	if (seen !== reached) {
+		setReached(seen);
 	}
 
-	// Each opening is a fresh session. Reset on the open transition rather
-	// than on exit: zag can skip `onExitComplete` (CLAUDE-ANKER.md, Modal
-	// mount pattern).
-	useEffect(() => {
-		if (!open) return;
-		setOwnStep(defaultStep);
-		setSawInput(false);
-		setReached(new Set([defaultStep]));
-	}, [open, defaultStep]);
-
-	const goTo = useCallback(
+	const moveTo = useCallback(
 		(index: number) => {
-			if (!Number.isInteger(index) || index < 0 || index >= stepCount) return;
-			if (index > 0) setSawInput(true);
 			if (controlledStep === undefined) setOwnStep(index);
 			onStepChange?.(index);
 		},
-		[stepCount, controlledStep, onStepChange],
+		[controlledStep, onStepChange],
 	);
 
 	const context = useMemo<WizardDrawerContextValue>(
 		() => ({
 			step: active,
 			stepCount,
-			isFirstStep,
-			isLastStep,
-			goTo,
-			next: () => goTo(active + 1),
-			back: () => goTo(active - 1),
+			goTo: (target) => {
+				const index =
+					typeof target === "string"
+						? steps.findIndex((s) => s.id === target)
+						: target;
+				if (!Number.isInteger(index) || index < 0 || index > active) return;
+				moveTo(index);
+			},
 		}),
-		[active, stepCount, isFirstStep, isLastStep, goTo],
+		[active, stepCount, steps, moveTo],
 	);
 
-	const isDirty = dirty ?? sawInput;
+	// Moving past the first step is input too: what the person chose there
+	// is thrown away with the wizard.
+	const isDirty =
+		dirty === true || sawInput || [...seen].some((index) => index > 0);
 
-	const requestClose = useCallback(async () => {
+	const close = useCallback(async () => {
 		if (
 			isDirty &&
 			!(await confirm({
-				title: discardTitle,
-				message: discardMessage,
-				confirmLabel: discardConfirmLabel,
-				cancelLabel: discardCancelLabel,
+				title: "Discard your input?",
+				message: "Closing the wizard throws away what you have entered.",
+				confirmLabel: "Discard",
+				cancelLabel: "Keep editing",
+				...discardConfirm,
 			}))
 		) {
 			return;
 		}
 		onClose();
-	}, [
-		isDirty,
-		confirm,
-		discardTitle,
-		discardMessage,
-		discardConfirmLabel,
-		discardCancelLabel,
-		onClose,
-	]);
+	}, [isDirty, confirm, discardConfirm, onClose]);
+	const requestClose = () => void close();
 
 	const canProceed = steps[active]?.canProceed ?? true;
 
@@ -239,7 +205,7 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 	const footerActions = (
 		<>
 			{!isFirstStep && (
-				<Button size="sm" variant="outline" onClick={context.back}>
+				<Button size="sm" variant="outline" onClick={() => moveTo(active - 1)}>
 					{backLabel}
 				</Button>
 			)}
@@ -249,7 +215,7 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 				<Button
 					size="sm"
 					variant="solid"
-					onClick={context.next}
+					onClick={() => moveTo(active + 1)}
 					disabled={!canProceed}
 				>
 					{nextLabel}
@@ -266,10 +232,10 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 				size={size}
 				{...rest}
 				open={open}
-				onClose={() => void requestClose()}
+				onClose={requestClose}
 				header={stepper}
 				footerText={
-					<Button size="sm" variant="ghost" onClick={() => void requestClose()}>
+					<Button size="sm" variant="ghost" onClick={requestClose}>
 						{cancelLabel}
 					</Button>
 				}
@@ -278,7 +244,7 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 				{/* Any change event a field in the body bubbles counts as input. */}
 				<Box onChange={() => setSawInput(true)}>
 					{steps.map((s, index) =>
-						reached.has(index) ? (
+						seen.has(index) ? (
 							<Box key={s.id} hidden={index !== active}>
 								{s.content}
 							</Box>

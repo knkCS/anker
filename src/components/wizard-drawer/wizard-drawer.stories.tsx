@@ -147,7 +147,6 @@ const ControlledDemo = () => {
 				title="Controlled wizard"
 				step={step}
 				onStepChange={setStep}
-				dirty={false}
 				steps={[
 					{ id: "a", title: "One", content: <Text>First step</Text> },
 					{ id: "b", title: "Two", content: <Text>Second step</Text> },
@@ -163,7 +162,10 @@ const ControlledDemo = () => {
 	);
 };
 
-/** The developer owns the step (`step` + `onStepChange`); `dirty={false}` closes without asking. */
+/**
+ * The developer owns the step (`step` + `onStepChange`) and resets it on
+ * each opening.
+ */
 export const Controlled: Story = {
 	args: { open: false, onClose: () => {}, title: "", steps: [] },
 	render: () => <ControlledDemo />,

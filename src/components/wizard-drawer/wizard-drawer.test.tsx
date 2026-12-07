@@ -16,8 +16,9 @@ import { useWizardDrawer, WizardDrawer, type WizardDrawerStep } from ".";
  * so the drawer's content is awaited with `findBy*`, not read synchronously.
  */
 
-function ChangeLink({ to, label }: { to: number; label: string }) {
+function ChangeLink({ to, label }: { to: number | string; label: string }) {
 	const { goTo } = useWizardDrawer();
+	// `to` is a step's index or its id.
 	return (
 		<button type="button" onClick={() => goTo(to)}>
 			{label}
@@ -51,11 +52,25 @@ function Harness({
 				</label>
 			),
 		},
-		{ id: "profile", title: "Import Profile", content: <p>Pick a profile</p> },
+		{
+			id: "profile",
+			title: "Import Profile",
+			content: (
+				<>
+					<p>Pick a profile</p>
+					<ChangeLink to={2} label="Skip ahead" />
+				</>
+			),
+		},
 		{
 			id: "review",
 			title: "Review",
-			content: <ChangeLink to={0} label="Change file" />,
+			content: (
+				<>
+					<ChangeLink to={0} label="Change file" />
+					<ChangeLink to="profile" label="Change profile" />
+				</>
+			),
 		},
 	];
 	return (
@@ -243,4 +258,108 @@ describe("WizardDrawer", () => {
 		expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
 		expect(onClose).not.toHaveBeenCalled();
 	});
+	it("sends the wizard back to a step named by its id", async () => {
+		const user = userEvent.setup();
+		renderWizard();
+		const dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Change profile" }),
+		);
+		expect(within(dialog).getByText("Pick a profile")).toBeVisible();
+	});
+
+	it("does not let goTo skip ahead past steps not yet passed", async () => {
+		const user = userEvent.setup();
+		renderWizard();
+		const dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(
+			within(dialog).getByRole("button", { name: "Skip ahead" }),
+		);
+		expect(within(dialog).getByText("Pick a profile")).toBeVisible();
+		expect(within(dialog).getByRole("button", { name: "Next" })).toBeVisible();
+	});
+
+	it("still notices typed input when the developer passes `dirty={false}`", async () => {
+		const user = userEvent.setup();
+		const onClose = vi.fn();
+		renderWizard({ onClose, dirty: false });
+		const dialog = await drawer();
+		await user.type(within(dialog).getByLabelText("File name"), "x");
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it("starts afresh on the first step, without input, each time it opens", async () => {
+		const user = userEvent.setup();
+		const { rerender } = render(
+			<StrictMode>
+				<ChakraProvider value={system}>
+					<ConfirmModalProvider>
+						<Reopenable />
+					</ConfirmModalProvider>
+				</ChakraProvider>
+			</StrictMode>,
+		);
+		void rerender;
+		let dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		// The developer closes it, as a last-step action does.
+		await user.click(screen.getByRole("button", { name: "Done" }));
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Start Import" })).toBeNull(),
+		);
+		await user.click(screen.getByRole("button", { name: "Open" }));
+		dialog = await drawer();
+		expect(within(dialog).getByLabelText("File name")).toBeVisible();
+		expect(within(dialog).queryByText("Pick a profile")).toBeNull();
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Start Import" })).toBeNull(),
+		);
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+	});
 });
+
+function Reopenable() {
+	const [open, setOpen] = useState(true);
+	return (
+		<>
+			<button type="button" onClick={() => setOpen(true)}>
+				Open
+			</button>
+			<WizardDrawer
+				open={open}
+				onClose={() => setOpen(false)}
+				title="Start Import"
+				steps={[
+					{
+						id: "file",
+						title: "Source File",
+						content: (
+							<label>
+								File name
+								<input />
+							</label>
+						),
+					},
+					{
+						id: "profile",
+						title: "Import Profile",
+						content: <p>Pick a profile</p>,
+					},
+					{ id: "review", title: "Review", content: <p>Review it</p> },
+				]}
+				lastStepActions={
+					<button type="button" onClick={() => setOpen(false)}>
+						Done
+					</button>
+				}
+			/>
+		</>
+	);
+}

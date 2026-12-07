@@ -1,0 +1,24 @@
+import { Canvas, Meta } from "@storybook/blocks";
+import * as Stories from "./wizard-drawer.stories";
+
+<Meta of={Stories} />
+
+# WizardDrawer
+
+A multi-step flow in a drawer: `DrawerRoot` with a `Stepper` of the steps in its header, Cancel / Back / Next in its footer, and the developer's own actions in place of Next on the last step.
+
+## Usage
+
+<Canvas of={Stories.Default} />
+
+## Guidelines
+
+- **Do** use it for a sequential flow that ends in an action ("Start Import"); **don't** hand-build step navigation in a `DrawerRoot` or `Modal`.
+- Each step is `{ id, title, content, canProceed }`. Next is disabled while the active step's `canProceed` is `false`.
+- `lastStepActions` replace Next on the last step. They do the work and close the wizard by setting `open` to `false` — a close the developer makes never asks for confirmation.
+- A step's content sends the wizard back with `useWizardDrawer().goTo(id)` (or an index) — a review step's "Change" links. `goTo` only goes back.
+- Closing — Cancel, the close button, Escape, the backdrop — after any input asks first through `useConfirmModal`, so render it inside a `ConfirmModalProvider`. Input is a change event from a field in the body or a move past the first step; `dirty` adds input the wizard cannot see.
+- Steps mount when first reached and stay mounted, so what was typed survives Back.
+- Keep it mounted and drive it with `open`. Each opening of an uncontrolled wizard starts on `defaultStep` with no input; with `step` + `onStepChange` the developer resets the step.
+
+<Canvas of={Stories.Controlled} />

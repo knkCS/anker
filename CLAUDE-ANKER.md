@@ -475,15 +475,17 @@ step navigation in a `DrawerRoot` or a `Modal`.
 - **Footer:** Cancel; Back (hidden on the first step); Next, disabled while
   the step's `canProceed` is `false`. On the last step `lastStepActions`
   take Next's place — they do the work and close the wizard (`open={false}`).
-- **Going back:** a step's content calls `useWizardDrawer().goTo(index)` —
-  a review step's "Change" links. `step` + `onStepChange` make the step
-  controlled; uncontrolled it starts on `defaultStep` at every opening.
+- **Going back:** a step's content calls `useWizardDrawer().goTo(id)` (or an
+  index) — a review step's "Change" links. It only goes back: forward is
+  Next's, which asks `canProceed`. `step` + `onStepChange` make the step
+  controlled (reset it yourself on opening); uncontrolled it starts on
+  `defaultStep` at every opening.
 - **Discarding asks first:** Cancel, the close button, Escape and the
   backdrop confirm through `useConfirmModal` once there is input, so render
   it inside a `ConfirmModalProvider` (`@knkcs/anker/feedback`). Input is a
-  change event from a field in the body or a move past the first step; pass
-  `dirty` when input happens where the wizard cannot see it (a drop zone
-  keeping files in state).
+  change event from a field in the body or a move past the first step;
+  `dirty` adds input the wizard cannot see (a drop zone keeping files in
+  state). `discardConfirm` overrides the confirmation's wording.
 - Steps mount when first reached and stay mounted, so typed values survive
   Back. Keep the wizard mounted and drive it with `open`, as in the Modal
   mount pattern above.
