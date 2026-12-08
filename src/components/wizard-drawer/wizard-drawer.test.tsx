@@ -1,7 +1,7 @@
 import { ChakraProvider } from "@chakra-ui/react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ConfirmModalProvider } from "../../feedback";
 import system from "../../theme";
@@ -28,6 +28,7 @@ function ChangeLink({ to, label }: { to: number | string; label: string }) {
 
 interface HarnessProps {
 	canProceedFirst?: boolean;
+	defaultStep?: number;
 	dirty?: boolean;
 	onClose?: () => void;
 	onStepChange?: (index: number) => void;
@@ -35,6 +36,7 @@ interface HarnessProps {
 
 function Harness({
 	canProceedFirst = true,
+	defaultStep,
 	dirty,
 	onClose = () => {},
 	onStepChange,
@@ -82,6 +84,7 @@ function Harness({
 			}}
 			title="Start Import"
 			steps={steps}
+			defaultStep={defaultStep}
 			dirty={dirty}
 			onStepChange={onStepChange}
 			lastStepActions={
@@ -323,7 +326,134 @@ describe("WizardDrawer", () => {
 		);
 		expect(screen.queryByRole("alertdialog")).toBeNull();
 	});
+	it("closes without asking when it opened on a later step and nothing was entered", async () => {
+		const user = userEvent.setup();
+		const onClose = vi.fn();
+		renderWizard({ onClose, defaultStep: 1 });
+		const dialog = await drawer();
+		expect(within(dialog).getByText("Pick a profile")).toBeVisible();
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(onClose).toHaveBeenCalledTimes(1);
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+	});
+
+	it("does not count going back from the step it opened on as input", async () => {
+		const user = userEvent.setup();
+		const onClose = vi.fn();
+		renderWizard({ onClose, defaultStep: 1 });
+		const dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Back" }));
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(onClose).toHaveBeenCalledTimes(1);
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+	});
+
+	it("counts moving past the step it opened on as input", async () => {
+		const user = userEvent.setup();
+		const onClose = vi.fn();
+		renderWizard({ onClose, defaultStep: 1 });
+		const dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+		expect(onClose).not.toHaveBeenCalled();
+	});
+
+	it("does not count a controlled step left over from the last session as input", async () => {
+		const user = userEvent.setup();
+		render(
+			<StrictMode>
+				<ChakraProvider value={system}>
+					<ConfirmModalProvider>
+						<ControlledReopenable />
+					</ConfirmModalProvider>
+				</ChakraProvider>
+			</StrictMode>,
+		);
+		let dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(screen.getByRole("button", { name: "Done" }));
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Start Import" })).toBeNull(),
+		);
+		// The developer resets the step in an effect, a render after `open`.
+		await user.click(screen.getByRole("button", { name: "Open" }));
+		dialog = await drawer();
+		await waitFor(() =>
+			expect(within(dialog).getByLabelText("File name")).toBeVisible(),
+		);
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Start Import" })).toBeNull(),
+		);
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+	});
+
+	it("still counts a controlled move past the starting step as input", async () => {
+		const user = userEvent.setup();
+		render(
+			<StrictMode>
+				<ChakraProvider value={system}>
+					<ConfirmModalProvider>
+						<ControlledReopenable />
+					</ConfirmModalProvider>
+				</ChakraProvider>
+			</StrictMode>,
+		);
+		const dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+		expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+	});
 });
+
+function ControlledReopenable() {
+	const [open, setOpen] = useState(true);
+	const [step, setStep] = useState(0);
+	// Reset in an effect, not in the render that opens: the wizard first sees
+	// the step the last session ended on.
+	useEffect(() => {
+		if (open) setStep(0);
+	}, [open]);
+	return (
+		<>
+			<button type="button" onClick={() => setOpen(true)}>
+				Open
+			</button>
+			<WizardDrawer
+				open={open}
+				onClose={() => setOpen(false)}
+				title="Start Import"
+				step={step}
+				onStepChange={setStep}
+				steps={[
+					{
+						id: "file",
+						title: "Source File",
+						content: (
+							<label>
+								File name
+								<input />
+							</label>
+						),
+					},
+					{
+						id: "profile",
+						title: "Import Profile",
+						content: <p>Pick a profile</p>,
+					},
+					{ id: "review", title: "Review", content: <p>Review it</p> },
+				]}
+				lastStepActions={
+					<button type="button" onClick={() => setOpen(false)}>
+						Done
+					</button>
+				}
+			/>
+		</>
+	);
+}
 
 function Reopenable() {
 	const [open, setOpen] = useState(true);

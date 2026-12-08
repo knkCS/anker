@@ -56,8 +56,8 @@ export interface WizardDrawerProps
 	/**
 	 * Input the wizard cannot see for itself — a drop zone that keeps its
 	 * files in state, a custom picker. The wizard already counts a change
-	 * event from a field in its body and a move past the first step as
-	 * input; `dirty` adds to that, it does not replace it.
+	 * event from a field in its body and a move past the step it opened on
+	 * as input; `dirty` adds to that, it does not replace it.
 	 */
 	dirty?: boolean;
 	/** @default "Cancel" */
@@ -107,6 +107,12 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 	const { confirm } = useConfirmModal();
 	const [ownStep, setOwnStep] = useState(defaultStep);
 	const [sawInput, setSawInput] = useState(false);
+	// Whether the person moved forward this session. Counted on the move
+	// itself, not read off the steps reached: a wizard opened on
+	// `defaultStep={1}`, or a controlled one whose step the developer resets
+	// in an effect (a render after `open`, so the last session's step shows
+	// once), has reached a later step without anyone choosing anything.
+	const [movedForward, setMovedForward] = useState(false);
 	// Steps are mounted when first reached and stay mounted, so what was
 	// typed on a step survives Back and a "Change" link — without mounting
 	// (and running the effects of) steps the person has not reached yet.
@@ -129,6 +135,7 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 			seen = new Set();
 			setOwnStep(current);
 			setSawInput(false);
+			setMovedForward(false);
 		}
 	}
 
@@ -146,10 +153,11 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 
 	const moveTo = useCallback(
 		(index: number) => {
+			if (index > active) setMovedForward(true);
 			if (controlledStep === undefined) setOwnStep(index);
 			onStepChange?.(index);
 		},
-		[controlledStep, onStepChange],
+		[active, controlledStep, onStepChange],
 	);
 
 	const context = useMemo<WizardDrawerContextValue>(
@@ -168,10 +176,9 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 		[active, stepCount, steps, moveTo],
 	);
 
-	// Moving past the first step is input too: what the person chose there
-	// is thrown away with the wizard.
-	const isDirty =
-		dirty === true || sawInput || [...seen].some((index) => index > 0);
+	// Moving past a step is input too: what the person chose there is thrown
+	// away with the wizard.
+	const isDirty = dirty === true || sawInput || movedForward;
 
 	const close = useCallback(async () => {
 		if (
