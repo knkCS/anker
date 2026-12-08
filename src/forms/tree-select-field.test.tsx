@@ -2,7 +2,14 @@ import { ChakraProvider } from "@chakra-ui/react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type React from "react";
-import { FormProvider, type UseFormReturn, useForm } from "react-hook-form";
+import { useEffect } from "react";
+import {
+	FormProvider,
+	type UseFormReturn,
+	useForm,
+	useFormContext,
+	useWatch,
+} from "react-hook-form";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createAnkerTheme } from "../theme/create-theme";
 import * as forms from "./index";
@@ -381,6 +388,37 @@ describe("TreeSelectField", () => {
 			await user.type(input, "meta");
 			expect(form.getValues("selector")).toBe("meta");
 			expect(screen.getByRole("textbox", { name: /^Selector/ })).toHaveFocus();
+			expect(screen.getByRole("checkbox", { name: "Raw value" })).toBeChecked();
+		});
+
+		it("keeps the raw input while the form rewrites the person's input", async () => {
+			// A form that stores an emptied field as "" rather than null, as
+			// importhub's selector picker does: the null the field writes comes
+			// back as "", a value from outside, while the person is still typing.
+			function EmptyAsBlank() {
+				const { control, setValue } = useFormContext<Values>();
+				const value = useWatch({ control, name: "selector" });
+				useEffect(() => {
+					if (value === null) setValue("selector", "" as unknown as null);
+				}, [value, setValue]);
+				return null;
+			}
+			const user = userEvent.setup();
+			render(
+				<Harness defaultValues={{ selector: "//para[1]" }}>
+					<Field allowFreeText formatValue={labelPaths} />
+					<EmptyAsBlank />
+				</Harness>,
+			);
+			const input = screen.getByRole("textbox", { name: "Selector" });
+			await user.clear(input);
+			await user.type(input, "article/title");
+
+			expect(form.getValues("selector")).toBe("article/title");
+			// The same input, still in the page and still focused: the field
+			// never swapped it for the trigger and back.
+			expect(input).toBeInTheDocument();
+			expect(input).toHaveFocus();
 			expect(screen.getByRole("checkbox", { name: "Raw value" })).toBeChecked();
 		});
 	});
