@@ -1,5 +1,5 @@
 import { ChakraProvider } from "@chakra-ui/react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type React from "react";
 import { FormProvider, type UseFormReturn, useForm } from "react-hook-form";
@@ -323,6 +323,66 @@ describe("TreeSelectField", () => {
 		expect(screen.getByRole("textbox", { name: "Selector" })).toHaveValue(
 			"//para[1]",
 		);
+	});
+
+	describe("when the form sets the value from outside", () => {
+		// Labels only what the tree can show: an XPath expression has no label.
+		const labelPaths = (value: string) =>
+			value.startsWith("/") ? null : formatValue(value);
+
+		it("switches to the raw value when nothing can label it", () => {
+			render(
+				<Harness defaultValues={{ selector: "article/para" }}>
+					<Field allowFreeText formatValue={labelPaths} />
+				</Harness>,
+			);
+			expect(
+				screen.getByRole("checkbox", { name: "Raw value" }),
+			).not.toBeChecked();
+
+			act(() => form.reset({ selector: "//para[1]" }));
+			expect(screen.getByRole("checkbox", { name: "Raw value" })).toBeChecked();
+			expect(screen.getByRole("textbox", { name: "Selector" })).toHaveValue(
+				"//para[1]",
+			);
+
+			act(() => form.setValue("selector", "//title"));
+			expect(screen.getByRole("textbox", { name: "Selector" })).toHaveValue(
+				"//title",
+			);
+		});
+
+		it("shows the node's label when it is set to a labelled value", () => {
+			render(
+				<Harness defaultValues={{ selector: "//para[1]" }}>
+					<Field allowFreeText formatValue={labelPaths} />
+				</Harness>,
+			);
+			expect(screen.getByRole("checkbox", { name: "Raw value" })).toBeChecked();
+
+			act(() => form.reset({ selector: "article/title" }));
+			expect(
+				screen.getByRole("checkbox", { name: "Raw value" }),
+			).not.toBeChecked();
+			expect(
+				screen.getByRole("button", { name: "Selector" }),
+			).toHaveTextContent("article › title");
+		});
+
+		it("keeps the raw input while the person types a labelled value into it", async () => {
+			const user = userEvent.setup();
+			render(
+				<Harness defaultValues={{ selector: "//para[1]" }}>
+					<Field allowFreeText formatValue={labelPaths} />
+				</Harness>,
+			);
+			const input = screen.getByRole("textbox", { name: "Selector" });
+			await user.clear(input);
+			await user.type(input, "meta");
+			expect(form.getValues("selector")).toBe("meta");
+			expect(screen.getByRole("textbox", { name: /^Selector/ })).toHaveFocus();
+			expect(screen.getByRole("checkbox", { name: "Raw value" })).toBeChecked();
+		});
 	});
 
 	it("is operable by keyboard alone", async () => {
