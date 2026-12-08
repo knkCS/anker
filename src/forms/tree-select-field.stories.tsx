@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { Badge } from "../primitives/badge";
 import { Box } from "../primitives/layout";
@@ -125,4 +126,25 @@ export const WithNodeDetail: Story = {
 
 export const Disabled: Story = {
 	args: { ...Default.args, disabled: true },
+};
+
+// Labels only through the tree: what a consumer does whose tree comes from a
+// server. The stored value opens raw while the tree loads, and shows its
+// label once the tree can give one (#386).
+function LoadingTree(args: ComponentProps<typeof TreeSelectField>) {
+	const [loaded, setLoaded] = useState<typeof nodes>([]);
+	useEffect(() => {
+		const timer = setTimeout(() => setLoaded(nodes), 1500);
+		return () => clearTimeout(timer);
+	}, []);
+	return <TreeSelectField {...args} nodes={loaded} />;
+}
+
+export const LoadedAfterMount: Story = {
+	args: {
+		...FreeText.args,
+		formatValue: undefined,
+		helperText: "The tree arrives after 1.5 s",
+	},
+	render: (args) => <LoadingTree {...args} />,
 };
