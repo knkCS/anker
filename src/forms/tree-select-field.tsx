@@ -93,7 +93,8 @@ export interface TreeSelectFieldProps<T extends FieldValues, D = unknown>
 	 * The readable label for a stored value. Return `null`/`undefined` when
 	 * the value has none; the field then falls back to the label of the node
 	 * whose value it is, and last to the raw value. With `allowFreeText`, a
-	 * value nothing can label opens on the raw value.
+	 * value nothing can label opens on the raw value, also when the form sets
+	 * it later (a reset, `setValue`).
 	 */
 	formatValue?: (value: string) => string | null | undefined;
 	/**
@@ -315,9 +316,24 @@ function TreeSelectControl<D>({
 		value == null ? null : (formatValue?.(value) ?? chosen?.node.label ?? null);
 	// A value nothing can label is shown raw: in the text input when free
 	// text is allowed, otherwise as the trigger's text.
-	const [isRawMode, setRawMode] = useState(
-		() => allowFreeText && Boolean(value) && readable == null,
+	const opensRaw = allowFreeText && Boolean(value) && readable == null;
+	const [isRawMode, setRawMode] = useState(opensRaw);
+	// The mode is chosen again whenever the value comes from outside (a form
+	// reset, a setValue): a value nothing can label must still open raw, and a
+	// labelled one shows its label (#382). A value the raw input typed itself
+	// keeps the input, or typing a labelled value would swap the input for
+	// the trigger under the person's fingers. Adjusted during render, React's
+	// pattern for state that follows a prop, so no frame shows the old mode.
+	const [seenValue, setSeenValue] = useState(value);
+	const [typedValue, setTypedValue] = useState<string | null | undefined>(
+		undefined,
 	);
+	if (value !== seenValue) {
+		setSeenValue(value);
+		if (value !== typedValue) setRawMode(opensRaw);
+		// Spent: the same value set from outside later is outside's again.
+		setTypedValue(undefined);
+	}
 	const display = value ? (readable ?? value) : null;
 	const hasValue = Boolean(value);
 	const locked = Boolean(disabled || readOnly);
@@ -359,7 +375,11 @@ function TreeSelectControl<D>({
 					id={id}
 					name={name}
 					value={value ?? ""}
-					onChange={(event) => onChange(event.target.value || null)}
+					onChange={(event) => {
+						const next = event.target.value || null;
+						setTypedValue(next);
+						onChange(next);
+					}}
 					onBlur={onBlur}
 					readOnly={readOnly}
 					disabled={disabled}
