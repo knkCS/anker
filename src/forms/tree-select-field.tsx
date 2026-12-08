@@ -395,6 +395,12 @@ function TreeSelectControl<D>({
 							triggerRef.current?.focus();
 						}
 					}}
+					// zag finds the trigger by its id to anchor the panel to it. The
+					// trigger carries the field's id (the label points at it), so
+					// zag must be told that id: an id set on the trigger itself
+					// overrides zag's, and the panel then opens at the page's
+					// top-left corner (#379).
+					ids={{ trigger: id }}
 					positioning={{ placement: "bottom-start", sameWidth: true }}
 					initialFocusEl={() => document.getElementById(searchId)}
 					// The panel holds the whole tree: build it on open, drop it on
@@ -406,7 +412,6 @@ function TreeSelectControl<D>({
 						<Button
 							ref={mergeRefs(triggerRef, fieldRef)}
 							type="button"
-							id={id}
 							variant="outline"
 							width="full"
 							justifyContent="space-between"
