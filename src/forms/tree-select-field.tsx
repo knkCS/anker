@@ -95,7 +95,8 @@ export interface TreeSelectFieldProps<T extends FieldValues, D = unknown>
 	 * whose value it is, and last to the raw value. With `allowFreeText`, a
 	 * value nothing can label opens on the raw value, also when the form sets
 	 * it later (a reset, `setValue`); a value that gains a label later (a tree
-	 * loaded after mount) switches to it, unless the person chose the mode.
+	 * loaded after mount) switches to the label, unless the person chose the
+	 * raw value.
 	 */
 	formatValue?: (value: string) => string | null | undefined;
 	/**
@@ -329,12 +330,14 @@ function TreeSelectControl<D>({
 	const [typedValue, setTypedValue] = useState<string | null | undefined>(
 		undefined,
 	);
-	// The mode is also chosen again when the same value gains or loses its
-	// label: a tree loaded after mount (empty first, then loaded) can label a
-	// value that opened raw, and the value must then show that label (#386).
-	// Only while the field chose the mode: once the person typed into the raw
-	// input or flipped the switch, the mode is theirs until the value next
-	// comes from outside.
+	// The mode is also chosen again when the same value gains a label: a tree
+	// loaded after mount (empty first, then loaded) can label a value that
+	// opened raw, and the value must then show that label (#386). Only while
+	// the field chose the mode: once the person typed into the raw input or
+	// flipped the switch, the mode is theirs until the value next comes from
+	// outside. Losing a label switches nothing: a refetch that empties the
+	// tree for a moment would otherwise swap the trigger for the input, and
+	// close its popover, and back. The trigger then shows the raw value.
 	const isLabelled = readable != null;
 	const [seenLabelled, setSeenLabelled] = useState(isLabelled);
 	const [personChoseMode, setPersonChoseMode] = useState(false);
@@ -349,7 +352,7 @@ function TreeSelectControl<D>({
 		setTypedValue(undefined);
 	} else if (isLabelled !== seenLabelled) {
 		setSeenLabelled(isLabelled);
-		if (!personChoseMode) setRawMode(opensRaw);
+		if (isLabelled && !personChoseMode) setRawMode(false);
 	}
 	const display = value ? (readable ?? value) : null;
 	const hasValue = Boolean(value);

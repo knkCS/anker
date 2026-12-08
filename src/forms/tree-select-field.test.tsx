@@ -389,18 +389,16 @@ describe("TreeSelectField", () => {
 		// An async-loaded tree: empty first, then loaded. Without formatValue
 		// only the tree can label a value, so the label arrives with it (#386).
 		function renderLoading(selector: string) {
-			const view = render(
+			const ui = (props: Partial<TreeSelectFieldProps<Values>>) => (
 				<Harness defaultValues={{ selector }}>
-					<Field allowFreeText nodes={[]} formatValue={undefined} />
-				</Harness>,
+					<Field allowFreeText formatValue={undefined} {...props} />
+				</Harness>
 			);
-			const load = () =>
-				view.rerender(
-					<Harness defaultValues={{ selector }}>
-						<Field allowFreeText formatValue={undefined} />
-					</Harness>,
-				);
-			return { load };
+			const view = render(ui({ nodes: [] }));
+			return {
+				load: () => view.rerender(ui({})),
+				unload: () => view.rerender(ui({ nodes: [] })),
+			};
 		}
 
 		it("shows a value the loaded tree can label with its label", () => {
@@ -416,6 +414,42 @@ describe("TreeSelectField", () => {
 				screen.getByRole("button", { name: "Selector" }),
 			).toHaveTextContent("para");
 			expect(form.getValues("selector")).toBe("article/para");
+		});
+
+		it("keeps the label's mode while a refetch empties the tree", () => {
+			const { load, unload } = renderLoading("article/para");
+			load();
+			unload();
+			// No label for a moment: the trigger shows the raw value rather
+			// than swapping itself for the input.
+			expect(
+				screen.getByRole("checkbox", { name: "Raw value" }),
+			).not.toBeChecked();
+			expect(
+				screen.getByRole("button", { name: "Selector" }),
+			).toHaveTextContent("article/para");
+			load();
+			expect(
+				screen.getByRole("button", { name: "Selector" }),
+			).toHaveTextContent("para");
+		});
+
+		it("shows the label of a formatValue that arrives after mount", () => {
+			const view = render(
+				<Harness defaultValues={{ selector: "meta/x" }}>
+					<Field allowFreeText formatValue={() => null} />
+				</Harness>,
+			);
+			expect(screen.getByRole("checkbox", { name: "Raw value" })).toBeChecked();
+			view.rerender(
+				<Harness defaultValues={{ selector: "meta/x" }}>
+					<Field allowFreeText formatValue={formatValue} />
+				</Harness>,
+			);
+			expect(
+				screen.getByRole("button", { name: "Selector" }),
+			).toHaveTextContent("meta › x");
+			expect(form.getValues("selector")).toBe("meta/x");
 		});
 
 		it("keeps a value the loaded tree cannot label raw", () => {
