@@ -341,10 +341,15 @@ function TreeSelectControl<D>({
 	const isLabelled = readable != null;
 	const [seenLabelled, setSeenLabelled] = useState(isLabelled);
 	const [personChoseMode, setPersonChoseMode] = useState(false);
+	// While the person is in the raw input, a value from outside changes
+	// what it holds but never the mode: a form that rewrites what was typed
+	// (an emptied field stored as "" rather than null) would otherwise swap
+	// the input for the trigger under the person's fingers.
+	const [isTypingRaw, setTypingRaw] = useState(false);
 	if (value !== seenValue) {
 		setSeenValue(value);
 		setSeenLabelled(isLabelled);
-		if (value !== typedValue) {
+		if (value !== typedValue && !isTypingRaw) {
 			setRawMode(opensRaw);
 			setPersonChoseMode(false);
 		}
@@ -404,7 +409,11 @@ function TreeSelectControl<D>({
 						setPersonChoseMode(true);
 						onChange(next);
 					}}
-					onBlur={onBlur}
+					onFocus={() => setTypingRaw(true)}
+					onBlur={() => {
+						setTypingRaw(false);
+						onBlur();
+					}}
 					readOnly={readOnly}
 					disabled={disabled}
 					aria-describedby={describedBy}
