@@ -500,8 +500,10 @@ step navigation in a `DrawerRoot` or a `Modal`.
 - **Discarding asks first:** Cancel, the close button, Escape and the
   backdrop confirm through `useConfirmModal` once there is input, so render
   it inside a `ConfirmModalProvider` (`@knkcs/anker/feedback`). Input is a
-  change event from a field in the body or a move past the first step;
-  `dirty` adds input the wizard cannot see (a drop zone keeping files in
+  change event from a field in the body or a move forward with Next —
+  opening on a later `defaultStep`, or a step the developer sets through
+  `step`, is not input; `dirty` adds input the wizard cannot see (an
+  auto-advance after an upload, say, or a drop zone keeping files in
   state). `discardConfirm` overrides the confirmation's wording.
 - Steps mount when first reached and stay mounted, so typed values survive
   Back. Keep the wizard mounted and drive it with `open`, as in the Modal
