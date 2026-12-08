@@ -94,7 +94,8 @@ export interface TreeSelectFieldProps<T extends FieldValues, D = unknown>
 	 * the value has none; the field then falls back to the label of the node
 	 * whose value it is, and last to the raw value. With `allowFreeText`, a
 	 * value nothing can label opens on the raw value, also when the form sets
-	 * it later (a reset, `setValue`).
+	 * it later (a reset, `setValue`); a value that gains a label later (a tree
+	 * loaded after mount) switches to it, unless the person chose the mode.
 	 */
 	formatValue?: (value: string) => string | null | undefined;
 	/**
@@ -328,11 +329,27 @@ function TreeSelectControl<D>({
 	const [typedValue, setTypedValue] = useState<string | null | undefined>(
 		undefined,
 	);
+	// The mode is also chosen again when the same value gains or loses its
+	// label: a tree loaded after mount (empty first, then loaded) can label a
+	// value that opened raw, and the value must then show that label (#386).
+	// Only while the field chose the mode: once the person typed into the raw
+	// input or flipped the switch, the mode is theirs until the value next
+	// comes from outside.
+	const isLabelled = readable != null;
+	const [seenLabelled, setSeenLabelled] = useState(isLabelled);
+	const [personChoseMode, setPersonChoseMode] = useState(false);
 	if (value !== seenValue) {
 		setSeenValue(value);
-		if (value !== typedValue) setRawMode(opensRaw);
+		setSeenLabelled(isLabelled);
+		if (value !== typedValue) {
+			setRawMode(opensRaw);
+			setPersonChoseMode(false);
+		}
 		// Spent: the same value set from outside later is outside's again.
 		setTypedValue(undefined);
+	} else if (isLabelled !== seenLabelled) {
+		setSeenLabelled(isLabelled);
+		if (!personChoseMode) setRawMode(opensRaw);
 	}
 	const display = value ? (readable ?? value) : null;
 	const hasValue = Boolean(value);
@@ -360,7 +377,10 @@ function TreeSelectControl<D>({
 			// otherwise take the field's control id and label, and the field's
 			// label would name the switch instead of the value.
 			ids={{ hiddenInput: `${valueId}-raw`, label: `${valueId}-raw-label` }}
-			onCheckedChange={(details) => setRawMode(details.checked)}
+			onCheckedChange={(details) => {
+				setRawMode(details.checked);
+				setPersonChoseMode(true);
+			}}
 			flexShrink={0}
 		>
 			{labels.raw}
@@ -378,6 +398,7 @@ function TreeSelectControl<D>({
 					onChange={(event) => {
 						const next = event.target.value || null;
 						setTypedValue(next);
+						setPersonChoseMode(true);
 						onChange(next);
 					}}
 					onBlur={onBlur}

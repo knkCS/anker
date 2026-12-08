@@ -385,6 +385,66 @@ describe("TreeSelectField", () => {
 		});
 	});
 
+	describe("when the tree arrives after mount", () => {
+		// An async-loaded tree: empty first, then loaded. Without formatValue
+		// only the tree can label a value, so the label arrives with it (#386).
+		function renderLoading(selector: string) {
+			const view = render(
+				<Harness defaultValues={{ selector }}>
+					<Field allowFreeText nodes={[]} formatValue={undefined} />
+				</Harness>,
+			);
+			const load = () =>
+				view.rerender(
+					<Harness defaultValues={{ selector }}>
+						<Field allowFreeText formatValue={undefined} />
+					</Harness>,
+				);
+			return { load };
+		}
+
+		it("shows a value the loaded tree can label with its label", () => {
+			const { load } = renderLoading("article/para");
+			// Nothing can label it yet: it opens raw.
+			expect(screen.getByRole("checkbox", { name: "Raw value" })).toBeChecked();
+
+			load();
+			expect(
+				screen.getByRole("checkbox", { name: "Raw value" }),
+			).not.toBeChecked();
+			expect(
+				screen.getByRole("button", { name: "Selector" }),
+			).toHaveTextContent("para");
+			expect(form.getValues("selector")).toBe("article/para");
+		});
+
+		it("keeps a value the loaded tree cannot label raw", () => {
+			const { load } = renderLoading("//para[1]");
+			load();
+			expect(screen.getByRole("checkbox", { name: "Raw value" })).toBeChecked();
+			expect(screen.getByRole("textbox", { name: "Selector" })).toHaveValue(
+				"//para[1]",
+			);
+			expect(form.getValues("selector")).toBe("//para[1]");
+		});
+
+		it("keeps the raw input the person switched to", async () => {
+			const user = userEvent.setup();
+			const { load } = renderLoading("article/para");
+			// The person turns raw off and on again: the choice is now theirs.
+			act(() => screen.getByRole("checkbox", { name: "Raw value" }).focus());
+			await user.keyboard(" ");
+			expect(
+				screen.getByRole("checkbox", { name: "Raw value" }),
+			).not.toBeChecked();
+			act(() => screen.getByRole("checkbox", { name: "Raw value" }).focus());
+			await user.keyboard(" ");
+			expect(screen.getByRole("checkbox", { name: "Raw value" })).toBeChecked();
+			load();
+			expect(screen.getByRole("checkbox", { name: "Raw value" })).toBeChecked();
+		});
+	});
+
 	it("is operable by keyboard alone", async () => {
 		const user = userEvent.setup();
 		render(
