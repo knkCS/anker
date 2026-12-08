@@ -1,6 +1,7 @@
 import { ChakraProvider } from "@chakra-ui/react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type React from "react";
 import { StrictMode, useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ConfirmModalProvider } from "../../feedback";
@@ -383,6 +384,31 @@ describe("WizardDrawer", () => {
 		expect(screen.queryByRole("alertdialog")).toBeNull();
 	});
 
+	it("does not mount the last session's step when a controlled step is reset in an effect", async () => {
+		const user = userEvent.setup();
+		const reviewMounted = vi.fn();
+		renderControlled(reviewMounted);
+		let dialog = await drawer();
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		await user.click(within(dialog).getByRole("button", { name: "Next" }));
+		expect(await within(dialog).findByText("Review it")).toBeVisible();
+		await user.click(screen.getByRole("button", { name: "Done" }));
+		await waitFor(() =>
+			expect(screen.queryByRole("dialog", { name: "Start Import" })).toBeNull(),
+		);
+		reviewMounted.mockClear();
+		// The developer resets the step in an effect, a render after `open`:
+		// the wizard first sees the Review step the last session ended on.
+		await user.click(screen.getByRole("button", { name: "Open" }));
+		dialog = await drawer();
+		await waitFor(() =>
+			expect(within(dialog).getByLabelText("File name")).toBeVisible(),
+		);
+		expect(within(dialog).queryByText("Review it")).toBeNull();
+		expect(within(dialog).queryByText("Pick a profile")).toBeNull();
+		expect(reviewMounted).not.toHaveBeenCalled();
+	});
+
 	it("still counts a controlled move past the starting step as input", async () => {
 		const user = userEvent.setup();
 		renderControlled();
@@ -409,20 +435,38 @@ const reopenableSteps: WizardDrawerStep[] = [
 	{ id: "review", title: "Review", content: <p>Review it</p> },
 ];
 
-function renderControlled() {
+function renderControlled(onReviewMount?: () => void) {
 	// StrictMode outermost: it does not survive inside ChakraProvider (CLAUDE.md).
 	return render(
 		<StrictMode>
 			<ChakraProvider value={system}>
 				<ConfirmModalProvider>
-					<ControlledReopenable />
+					<ControlledReopenable onReviewMount={onReviewMount} />
 				</ConfirmModalProvider>
 			</ChakraProvider>
 		</StrictMode>,
 	);
 }
 
-function ControlledReopenable() {
+// A step whose effect reports that it mounted.
+function MountReporter({
+	onMount,
+	children,
+}: {
+	onMount?: () => void;
+	children: React.ReactNode;
+}) {
+	useEffect(() => {
+		onMount?.();
+	}, [onMount]);
+	return <>{children}</>;
+}
+
+function ControlledReopenable({
+	onReviewMount,
+}: {
+	onReviewMount?: () => void;
+}) {
 	const [open, setOpen] = useState(true);
 	const [step, setStep] = useState(0);
 	// Reset in an effect, not in the render that opens: the wizard first sees
@@ -441,7 +485,18 @@ function ControlledReopenable() {
 				title="Start Import"
 				step={step}
 				onStepChange={setStep}
-				steps={reopenableSteps}
+				steps={reopenableSteps.map((s) =>
+					s.id === "review"
+						? {
+								...s,
+								content: (
+									<MountReporter onMount={onReviewMount}>
+										{s.content}
+									</MountReporter>
+								),
+							}
+						: s,
+				)}
 				lastStepActions={
 					<button type="button" onClick={() => setOpen(false)}>
 						Done

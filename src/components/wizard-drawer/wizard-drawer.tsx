@@ -1,5 +1,5 @@
 import type React from "react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../../atoms/button";
 import { type ConfirmOptions, useConfirmModal } from "../../feedback";
 import { Box } from "../../primitives/layout";
@@ -110,9 +110,8 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 	const [sawInput, setSawInput] = useState(false);
 	// Whether the person moved forward this session. Counted on the move
 	// itself, not read off the steps reached: a wizard opened on
-	// `defaultStep={1}`, or a controlled one whose step the developer resets
-	// in an effect (a render after `open`, so the last session's step shows
-	// once), has reached a later step without anyone choosing anything.
+	// `defaultStep={1}` has reached a later step without anyone choosing
+	// anything.
 	const [movedForward, setMovedForward] = useState(false);
 	// Steps are mounted when first reached and stay mounted, so what was
 	// typed on a step survives Back and a "Change" link — without mounting
@@ -121,6 +120,21 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 		() => new Set([defaultStep]),
 	);
 	const [wasOpen, setWasOpen] = useState(open);
+	// Whether a controlled wizard's step has settled since it opened. The
+	// developer may reset `step` in an effect, which runs after the render
+	// that sees `open` turn true — so that render still carries the step the
+	// last session ended on. Mounting it there would run that step's effects
+	// and, once in `reached`, keep it mounted for the whole session. So the
+	// opening render of a controlled wizard mounts no step, and the effect
+	// below marks it settled: it runs in the same passive-effect flush as the
+	// developer's own effects, whose state updates React batches into one
+	// render, so that render sees both the reset step and `settled`, and
+	// starts `reached` from it. Only the body waits: the header and footer
+	// show the stale step for that one commit, with nothing mounted under it.
+	const [settled, setSettled] = useState(true);
+	useEffect(() => {
+		if (open && !settled) setSettled(true);
+	}, [open, settled]);
 
 	// Each opening is a fresh session. Reset during the render that sees
 	// `open` turn true — an effect would first render, and mount, the step
@@ -129,6 +143,7 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 	// wizard's step is the developer's to reset.
 	let current = ownStep;
 	let seen = reached;
+	let isSettled = settled;
 	if (open !== wasOpen) {
 		setWasOpen(open);
 		if (open) {
@@ -137,6 +152,10 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 			setOwnStep(current);
 			setSawInput(false);
 			setMovedForward(false);
+			if (controlledStep !== undefined) {
+				isSettled = false;
+				setSettled(false);
+			}
 		}
 	}
 
@@ -145,7 +164,7 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 	const isFirstStep = active <= 0;
 	const isLastStep = active >= stepCount - 1;
 
-	if (!seen.has(active)) {
+	if (isSettled && !seen.has(active)) {
 		seen = new Set(seen).add(active);
 	}
 	if (seen !== reached) {
