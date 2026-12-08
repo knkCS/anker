@@ -2,6 +2,15 @@
 
 All notable changes to `@knkcs/anker` are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 5.21.2 — 2026-12-08
+
+### Fixed
+
+- **`TreeSelectField`** keeps its raw input while the person types in it
+  (#391). Since 5.21.1 a form that rewrote what was typed (an emptied field
+  stored as `""` rather than `null`) swapped the input for the trigger
+  mid-typing.
+
 ## 5.21.1 — 2026-12-08
 
 ### Fixed
