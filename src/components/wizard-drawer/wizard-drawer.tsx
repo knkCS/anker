@@ -56,8 +56,9 @@ export interface WizardDrawerProps
 	/**
 	 * Input the wizard cannot see for itself — a drop zone that keeps its
 	 * files in state, a custom picker. The wizard already counts a change
-	 * event from a field in its body and a move past the step it opened on
-	 * as input; `dirty` adds to that, it does not replace it.
+	 * event from a field in its body and a move forward with its Next as
+	 * input — not the step it opens on, nor a step the developer sets.
+	 * `dirty` adds to that, it does not replace it.
 	 */
 	dirty?: boolean;
 	/** @default "Cancel" */

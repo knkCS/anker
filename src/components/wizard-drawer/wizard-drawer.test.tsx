@@ -326,6 +326,7 @@ describe("WizardDrawer", () => {
 		);
 		expect(screen.queryByRole("alertdialog")).toBeNull();
 	});
+
 	it("closes without asking when it opened on a later step and nothing was entered", async () => {
 		const user = userEvent.setup();
 		const onClose = vi.fn();
@@ -361,15 +362,7 @@ describe("WizardDrawer", () => {
 
 	it("does not count a controlled step left over from the last session as input", async () => {
 		const user = userEvent.setup();
-		render(
-			<StrictMode>
-				<ChakraProvider value={system}>
-					<ConfirmModalProvider>
-						<ControlledReopenable />
-					</ConfirmModalProvider>
-				</ChakraProvider>
-			</StrictMode>,
-		);
+		renderControlled();
 		let dialog = await drawer();
 		await user.click(within(dialog).getByRole("button", { name: "Next" }));
 		await user.click(within(dialog).getByRole("button", { name: "Next" }));
@@ -392,21 +385,42 @@ describe("WizardDrawer", () => {
 
 	it("still counts a controlled move past the starting step as input", async () => {
 		const user = userEvent.setup();
-		render(
-			<StrictMode>
-				<ChakraProvider value={system}>
-					<ConfirmModalProvider>
-						<ControlledReopenable />
-					</ConfirmModalProvider>
-				</ChakraProvider>
-			</StrictMode>,
-		);
+		renderControlled();
 		const dialog = await drawer();
 		await user.click(within(dialog).getByRole("button", { name: "Next" }));
 		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 		expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
 	});
 });
+
+// The steps of the wizards a test closes and opens again.
+const reopenableSteps: WizardDrawerStep[] = [
+	{
+		id: "file",
+		title: "Source File",
+		content: (
+			<label>
+				File name
+				<input />
+			</label>
+		),
+	},
+	{ id: "profile", title: "Import Profile", content: <p>Pick a profile</p> },
+	{ id: "review", title: "Review", content: <p>Review it</p> },
+];
+
+function renderControlled() {
+	// StrictMode outermost: it does not survive inside ChakraProvider (CLAUDE.md).
+	return render(
+		<StrictMode>
+			<ChakraProvider value={system}>
+				<ConfirmModalProvider>
+					<ControlledReopenable />
+				</ConfirmModalProvider>
+			</ChakraProvider>
+		</StrictMode>,
+	);
+}
 
 function ControlledReopenable() {
 	const [open, setOpen] = useState(true);
@@ -427,24 +441,7 @@ function ControlledReopenable() {
 				title="Start Import"
 				step={step}
 				onStepChange={setStep}
-				steps={[
-					{
-						id: "file",
-						title: "Source File",
-						content: (
-							<label>
-								File name
-								<input />
-							</label>
-						),
-					},
-					{
-						id: "profile",
-						title: "Import Profile",
-						content: <p>Pick a profile</p>,
-					},
-					{ id: "review", title: "Review", content: <p>Review it</p> },
-				]}
+				steps={reopenableSteps}
 				lastStepActions={
 					<button type="button" onClick={() => setOpen(false)}>
 						Done
@@ -466,24 +463,7 @@ function Reopenable() {
 				open={open}
 				onClose={() => setOpen(false)}
 				title="Start Import"
-				steps={[
-					{
-						id: "file",
-						title: "Source File",
-						content: (
-							<label>
-								File name
-								<input />
-							</label>
-						),
-					},
-					{
-						id: "profile",
-						title: "Import Profile",
-						content: <p>Pick a profile</p>,
-					},
-					{ id: "review", title: "Review", content: <p>Review it</p> },
-				]}
+				steps={reopenableSteps}
 				lastStepActions={
 					<button type="button" onClick={() => setOpen(false)}>
 						Done

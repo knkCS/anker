@@ -17,7 +17,7 @@ A multi-step flow in a drawer: `DrawerRoot` with a `Stepper` of the steps in its
 - Each step is `{ id, title, content, canProceed }`. Next is disabled while the active step's `canProceed` is `false`.
 - `lastStepActions` replace Next on the last step. They do the work and close the wizard by setting `open` to `false` — a close the developer makes never asks for confirmation.
 - A step's content sends the wizard back with `useWizardDrawer().goTo(id)` (or an index) — a review step's "Change" links. `goTo` only goes back.
-- Closing — Cancel, the close button, Escape, the backdrop — after any input asks first through `useConfirmModal`, so render it inside a `ConfirmModalProvider`. Input is a change event from a field in the body or a move forward with Next — opening on a later `defaultStep` is not input; `dirty` adds input the wizard cannot see.
+- Closing — Cancel, the close button, Escape, the backdrop — after any input asks first through `useConfirmModal`, so render it inside a `ConfirmModalProvider`. Input is a change event from a field in the body or a move forward with Next — opening on a later `defaultStep`, or a step the developer sets through `step`, is not input; `dirty` adds input the wizard cannot see (an auto-advance after an upload, say).
 - Steps mount when first reached and stay mounted, so what was typed survives Back.
 - Keep it mounted and drive it with `open`. Each opening of an uncontrolled wizard starts on `defaultStep` with no input; with `step` + `onStepChange` the developer resets the step.
 
