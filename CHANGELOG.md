@@ -2,6 +2,25 @@
 
 All notable changes to `@knkcs/anker` are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 5.21.1 — 2026-12-08
+
+### Fixed
+
+- **`TreeSelectField`** opens its popover under its field instead of at the
+  page's top-left corner (#380): the trigger's own id no longer overrides the
+  id the popover looks it up by.
+- **`TreeSelectField`** reopens on the raw value when the form sets a value
+  nothing in the tree can label (#383), and shows the readable label once an
+  async-loaded tree can give one (#390).
+- **`WizardDrawer`** counts only a move forward as input, not the step it
+  opened on (#384), and no longer mounts the previous session's step when a
+  controlled step is reset in an effect (#389).
+
+### Documentation
+
+- `CLAUDE-ANKER.md` says what counts as input in a `WizardDrawer`, as its
+  docs do (#388).
+
 ## 5.21.0 — 2026-12-07
 
 ### Added
