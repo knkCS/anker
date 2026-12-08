@@ -126,9 +126,11 @@ export const WizardDrawer: React.FC<WizardDrawerProps> = ({
 	// last session ended on. Mounting it there would run that step's effects
 	// and, once in `reached`, keep it mounted for the whole session. So the
 	// opening render of a controlled wizard mounts no step, and the effect
-	// below marks it settled: it runs in the same commit as the developer's
-	// own effects (a child's before its parent's), so the next render sees
-	// both the reset step and `settled`, and starts `reached` from it.
+	// below marks it settled: it runs in the same passive-effect flush as the
+	// developer's own effects, whose state updates React batches into one
+	// render, so that render sees both the reset step and `settled`, and
+	// starts `reached` from it. Only the body waits: the header and footer
+	// show the stale step for that one commit, with nothing mounted under it.
 	const [settled, setSettled] = useState(true);
 	useEffect(() => {
 		if (open && !settled) setSettled(true);
